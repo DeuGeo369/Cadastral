@@ -1,0 +1,100 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Map View</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="{% static 'css/leaflet.css' %}" />
+  <script src="{% static 'js/leaflet.js' %}"></script>
+
+  <!-- Leaflet Draw -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+
+  <!-- Distortable Image Plugin -->
+  <link rel="stylesheet" href="{% static 'css/leaflet.distortableimage.css'%}" />
+  <link rel="stylesheet" href="{% static 'css/vendor.css'%}" />
+  <script src="{% static 'js/vendor.js'%}"></script>
+  <script src="{% static 'js/leaflet.distortableimage.js'%}"></script>
+
+  <!-- GeoRaster for GeoTIFF -->
+  <script src="{% static 'js/georaster.js' %}"></script>
+  <script src="{% static 'js/georaster-layer-for-leaflet.js' %}"></script>
+
+  <style>
+    #map { width: 100%; height: calc(96vh); padding-top: 10px; }
+    .control-panel { position: absolute; bottom: 20px; left: 10px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 8px; border-radius: 6px; font-family: sans-serif; font-size: 13px; }
+    .control-panel label { display: block; margin-top: 6px; }
+    #left-panel { background: linear-gradient(135deg, #f7f7e6 80%, #e0e0d1 100%); box-shadow: 2px 0 12px #bbb; border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+    #left-panel h4 { color: #2d5c3a; margin-bottom: 8px; font-weight: 600; }
+    #left-panel .btn { background-color: #8bcc94; color: #234d2a; border: none; border-radius: 5px; margin-bottom: 6px; margin-right: 4px; transition: background 0.2s, color 0.2s; box-shadow: 0 2px 6px rgba(139,204,148,0.08); }
+    #left-panel .btn:hover, #left-panel .btn.active { background-color: #2d5c3a; color: #fff; }
+  </style>
+</head>
+<body>
+<div style="display: flex; height: 96vh;">
+  <div id="left-panel" class="box" style="width: 30%; padding: 10px;">
+    <h4>Digitize Polygon</h4>
+    <form id="polygonForm">
+      {% csrf_token %}
+      <label>Name: <input type="text" id="name" name="name" required></label><br>
+      <label>Parcel No: <input type="text" id="parcel_no" name="parcel_no" required></label><br>
+      <label>Owner: <input type="text" id="owner" name="owner"></label><br>
+      <input type="hidden" id="geometry" name="geometry">
+      <button type="submit" class="btn btn-success">Save Polygon</button>
+    </form>
+  </div>
+  <div id="map" style="width: 70%;"></div>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const map = L.map('map').setView([27.7, 85.3], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    const drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    const drawControl = new L.Control.Draw({
+      draw: { polygon: true, polyline: false, rectangle: false, circle: false, marker: false, circlemarker: false },
+      edit: { featureGroup: drawnItems }
+    });
+    map.addControl(drawControl);
+
+    map.on(L.Draw.Event.CREATED, function (event) {
+      const layer = event.layer;
+      drawnItems.clearLayers();
+      drawnItems.addLayer(layer);
+      const geojson = layer.toGeoJSON();
+      document.getElementById("geometry").value = JSON.stringify(geojson.geometry);
+    });
+
+    const form = document.getElementById("polygonForm");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      const formData = new FormData(form);
+      fetch("/digitizer/save_feature/", {
+        method: "POST",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          alert("Polygon saved successfully!");
+          form.reset();
+          drawnItems.clearLayers();
+        } else {
+          alert("Error: " + (data.error || "Unknown error"));
+        }
+      })
+      .catch(error => alert("Failed to save polygon."));
+    });
+  });
+</script>
+</body>
+</html>

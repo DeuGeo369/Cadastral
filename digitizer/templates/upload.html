@@ -1,0 +1,380 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Cadastral Management System - Dashboard</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <style>
+        .dashboard {
+            display: flex;
+            height: 100vh;
+            padding: 20px;
+        }
+
+        .left-panel {
+            flex: 2;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            overflow-y: auto;
+            border-right: 1px solid #ccc;
+            padding-right: 20px;
+        }
+
+        .upload-tile,
+        .map-tile {
+            border: 1px solid #aaa;
+            border-radius: 5px;
+            text-align: center;
+            padding: 20px;
+            height: 150px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .right-panel {
+            flex: 1;
+            padding-left: 20px;
+        }
+
+        .dropdown-group,
+        .map-preview,
+        .location-map {
+            margin-bottom: 20px;
+        }
+
+        .map-preview-box,
+        .location-map-box {
+            border: 1px solid #aaa;
+            border-radius: 5px;
+            height: 200px;
+            text-align: center;
+            padding: 10px;
+        }
+    </style>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+</head>
+
+<body>
+
+    <div class="container-fluid">
+        <h3 class="text-center my-3">Cadastral Management System - Dashboard</h3>
+        <div class="dashboard">
+            <!-- Left Panel -->
+            <div class="left-panel">
+                <!-- Upload Tile -->
+                <div class="upload-tile" onclick="document.getElementById('file-input').click();">
+                    <strong>New +</strong>
+                    <span>Upload PDF / TIFF</span>
+                    <form enctype="multipart/form-data" id="upload-form" onsubmit="return false;">
+                        {% csrf_token %}
+                        <input type="file" name="file" id="file-input" style="display: none;">
+                    </form>
+                </div>
+
+                <!-- Example of existing sheet tiles (replace with loop in Django) -->
+                {% for map in sheet_maps %}
+                <div class="map-tile" data-district="{{ map.district }}" data-vdc="{{ map.vdc_name }}"
+                    data-ward="{{ map.ward_no }}" data-sheetno="{{ map.sheetno }}">
+                    {% if map.png_path %}
+                    <img src="{% get_media_prefix %}{{ map.png_path }}" alt="PNG Preview"
+                        style="max-width:50px; max-height:70px; margin: 10px 0 5px 0;" />
+                    {% endif %}
+                    <div style="font-size: 0.9em; margin-top: 5px;">
+                        {{ map.vdc_name }}, Ward {{ map.ward_no }}<br>
+                        Sheet: {{ map.sheetno }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- Right Panel -->
+            <div class="right-panel">
+                <div class="dropdown-group">
+                    <div class="form-row">
+                        <div class="col">
+                            <label>District</label>
+                            <select id="id_district" class="form-control"></select>
+                        </div>
+                        <div class="col">
+                            <label>GPNP</label>
+                            <select id="id_vdc_name" class="form-control"></select>
+                        </div>
+                    </div>
+                    <div class="form-row mt-2">
+                        <div class="col">
+                            <label>Ward</label>
+                            <select id="id_ward_no" class="form-control"></select>
+                        </div>
+                        <div class="col">
+                            <label>Sheet Name</label>
+                            <input type="text" class="form-control" id="id_sheetno">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cadastral PNG Preview -->
+                <div class="map-preview">
+                    <label><strong>Cadastral Map (PNG)</strong></label>
+                    <div class="map-preview-box" id="map-preview-box">
+                        PNG preview
+                    </div>
+                    <div class="mt-2 text-right" style="display: flex; justify-content: space-between;">
+                        <button class="btn btn-success" id="save-btn">Save</button>
+                        <button class="btn btn-primary" id="map-btn">View</button>
+                    </div>
+                    <form id="save-form" method="post" enctype="multipart/form-data" style="display:none;">
+                        {% csrf_token %}
+                        <input type="hidden" name="file" id="hidden-tif-file" />
+                        <input type="hidden" name="png_path" id="hidden-png-path" />
+                        <input type="hidden" name="district" id="hidden-district" />
+                        <input type="hidden" name="vdc_name" id="hidden-vdc" />
+                        <input type="hidden" name="ward_no" id="hidden-ward" />
+                        <input type="hidden" name="sheetno" id="hidden-sheetno" />
+                    </form>
+                </div>
+
+                <!-- Leaflet Map Preview -->
+                <div class="location-map">
+                    <label><strong>Location Map (Leaflet)</strong></label>
+                    <div class="location-map-box" id="location-map-box"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const wardData = JSON.parse('{{ ward_data_json|escapejs }}');
+
+            const districtSelect = document.getElementById('id_district');
+            const vdcSelect = document.getElementById('id_vdc_name');
+            const wardSelect = document.getElementById('id_ward_no');
+
+            const districts = [...new Set(wardData.map(w => w.district))].sort();
+            districtSelect.innerHTML = '<option value="">Select District</option>';
+            districts.forEach(d => {
+                districtSelect.innerHTML += `<option value="${d}">${d}</option>`;
+            });
+
+            // --- Helper to zoom to location ---
+            function zoomToLocation(district, vdc, ward) {
+                let filtered = wardData;
+
+                if (district) {
+                    filtered = filtered.filter(w => w.district === district);
+                }
+                if (district && vdc) {
+                    filtered = filtered.filter(w => w.vdc_name === vdc);
+                }
+                if (district && vdc && ward) {
+                    filtered = filtered.filter(w => w.ward_no === ward);
+                }
+
+                if (filtered.length > 0) {
+                    // Calculate bounds
+                    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+                    filtered.forEach(w => {
+                        if (w.lat && w.lon) {
+                            if (w.lat < minLat) minLat = w.lat;
+                            if (w.lat > maxLat) maxLat = w.lat;
+                            if (w.lon < minLon) minLon = w.lon;
+                            if (w.lon > maxLon) maxLon = w.lon;
+                        }
+                    });
+
+                    if (minLat !== 90) { // Valid bounds found
+                        // If it's a single point (single ward or just one data point), verify bounds
+                        if (minLat === maxLat && minLon === maxLon) {
+                            map.setView([minLat, minLon], 14);
+                        } else {
+                            map.fitBounds([[minLat, minLon], [maxLat, maxLon]], { padding: [50, 50] });
+                        }
+                    }
+                }
+            }
+
+            districtSelect.addEventListener('change', function () {
+                const selectedDistrict = this.value;
+                const vdcs = [...new Set(wardData.filter(w => w.district === selectedDistrict).map(w => w.vdc_name))].sort();
+
+                vdcSelect.innerHTML = '<option value="">Select GPNP</option>';
+                wardSelect.innerHTML = '<option value="">Select Ward</option>';
+                vdcs.forEach(v => {
+                    vdcSelect.innerHTML += `<option value="${v}">${v}</option>`;
+                });
+
+                // Zoom to District
+                zoomToLocation(selectedDistrict, null, null);
+            });
+
+            vdcSelect.addEventListener('change', function () {
+                const selectedDistrict = districtSelect.value;
+                const selectedVDC = this.value;
+                const wards = [...new Set(wardData.filter(w => w.district === selectedDistrict && w.vdc_name === selectedVDC).map(w => w.ward_no))];
+
+                wardSelect.innerHTML = '<option value="">Select Ward</option>';
+                wards.forEach(w => {
+                    wardSelect.innerHTML += `<option value="${w}">${w}</option>`;
+                });
+
+                // Zoom to VDC
+                zoomToLocation(selectedDistrict, selectedVDC, null);
+            });
+
+            wardSelect.addEventListener('change', function () {
+                const selectedDistrict = districtSelect.value;
+                const selectedVDC = vdcSelect.value;
+                const selectedWard = this.value;
+                // Zoom to Ward
+                zoomToLocation(selectedDistrict, selectedVDC, selectedWard);
+            });
+
+            // ... (rest of logic) ...
+
+            // Add click event to map-tile
+            document.querySelectorAll('.map-tile').forEach(function (tile) {
+                tile.addEventListener('click', function () {
+                    const district = this.getAttribute('data-district');
+                    const vdc = this.getAttribute('data-vdc');
+                    const ward = this.getAttribute('data-ward');
+                    const sheetno = this.getAttribute('data-sheetno');
+                    const pngPath = this.querySelector('img') ? this.querySelector('img').src : null;
+
+                    let tifName = '';
+                    if (pngPath) {
+                        const fname = pngPath.split('/').pop();
+                        tifName = fname ? fname.replace('.png', '.tif') : '';
+                    }
+                    selectedTileData = { district, vdc, ward, sheetno, pngPath, tifName };
+
+                    // Set and lock dropdowns
+                    if (district) {
+                        districtSelect.innerHTML = `<option value="${district}">${district}</option>`;
+                        districtSelect.value = district;
+                        districtSelect.disabled = true;
+                    }
+                    if (vdc) {
+                        vdcSelect.innerHTML = `<option value="${vdc}">${vdc}</option>`;
+                        vdcSelect.value = vdc;
+                        vdcSelect.disabled = true;
+                    }
+                    if (ward) {
+                        wardSelect.innerHTML = `<option value="${ward}">${ward}</option>`;
+                        wardSelect.value = ward;
+                        wardSelect.disabled = true;
+                    }
+
+                    // Zoom to selected tile location
+                    zoomToLocation(district, vdc, ward);
+
+                    if (sheetno) document.getElementById('id_sheetno').value = sheetno;
+                    document.getElementById('id_sheetno').disabled = false;
+
+                    if (pngPath) {
+                        mapPreviewBox.innerHTML = `<img src="${pngPath}" alt="PNG Preview" style="max-width:100%; max-height:180px;" />`;
+                        lastPngUrl = pngPath;
+                        lastTifName = null;
+                        map.invalidateSize();
+                    } else {
+                        mapPreviewBox.innerHTML = 'PNG preview';
+                        lastPngUrl = null;
+                        lastTifName = null;
+                    }
+                });
+            });
+
+            let lastTifName = null;
+            let lastPngUrl = null;
+            let selectedTileData = null;
+
+            const fileInput = document.getElementById('file-input');
+            const mapPreviewBox = document.getElementById('map-preview-box');
+            const saveBtn = document.getElementById('save-btn');
+            const mapBtn = document.getElementById('map-btn');
+
+            // Map Button Click Handler
+            mapBtn.addEventListener('click', function () {
+                if (lastTifName) {
+                    // Extract layer name from tif filename (remove extension)
+                    const layerName = lastTifName.replace(/\.tif$/i, '');
+                    window.location.href = `/digitizer/map/${encodeURIComponent(layerName)}/`;
+                } else if (selectedTileData && selectedTileData.tifName) {
+                    const layerName = selectedTileData.tifName.replace(/\.tif$/i, '');
+                    window.location.href = `/digitizer/map/${encodeURIComponent(layerName)}/`;
+                } else {
+                    alert("Please upload a file or select a map first.");
+                }
+            });
+
+            // Save Button Click Handler
+            saveBtn.addEventListener('click', function () {
+                // Populate hidden fields
+                document.getElementById('hidden-district').value = districtSelect.value;
+                document.getElementById('hidden-vdc').value = vdcSelect.value;
+                document.getElementById('hidden-ward').value = wardSelect.value;
+                document.getElementById('hidden-sheetno').value = document.getElementById('id_sheetno').value;
+                if (!document.getElementById('hidden-tif-file').value) {
+                    alert("No file uploaded or selected to save.");
+                    return;
+                }
+
+                document.getElementById('save-form').submit();
+            });
+
+
+            // Unlock dropdowns if a new file is uploaded
+            fileInput.addEventListener('change', function (e) {
+                if (fileInput.files.length > 0) {
+                    const formData = new FormData();
+                    formData.append('file', fileInput.files[0]);
+
+                    // Show loading state
+                    mapPreviewBox.innerHTML = 'Uploading...';
+
+                    fetch('/digitizer/upload_and_preview_png/', {
+                        method: 'POST',
+                        body: formData
+                    })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                mapPreviewBox.innerHTML = `<img src="${data.png_url}" alt="PNG Preview" style="max-width:100%; max-height:180px;" />`;
+                                lastPngUrl = data.png_url;
+                                lastTifName = data.tif_name;
+
+                                // Set hidden fields for saving
+                                document.getElementById('hidden-tif-file').value = data.tif_name;
+                                document.getElementById('hidden-png-path').value = data.png_url;
+
+                                // Enable inputs
+                                districtSelect.disabled = false;
+                                vdcSelect.disabled = false;
+                                wardSelect.disabled = false;
+                                document.getElementById('id_sheetno').disabled = false;
+                                selectedTileData = null;
+                            } else {
+                                mapPreviewBox.innerHTML = 'Error: ' + data.error;
+                                alert('Upload failed: ' + data.error);
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            mapPreviewBox.innerHTML = 'Upload failed.';
+                            alert('Upload failed. See console for details.');
+                        });
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

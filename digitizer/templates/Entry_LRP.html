@@ -1,0 +1,200 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Event and Feature Buttons</title>
+    <link rel="stylesheet" href="{% static 'css/Div_info.css' %}">
+    <link rel="stylesheet" href="{% static 'css/bootstrap.css' %}">
+    <link rel="stylesheet" href="{% static 'css/chosen.css' %}">
+    <link rel="stylesheet" href="{% static 'css/leaflet.css' %}">
+    <link rel="stylesheet" href="{% static 'css/leaflet_draw.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/leaflet_style.css' %}" />
+    <link rel="stylesheet" href="{% static 'Entry_LRP.css' %}" />
+    <style>
+        #latlng {
+            background: rgba(139, 204, 148, 1);
+            border-radius: 5px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            float: left; /* Float to the left */
+            height: calc(100vh - 100px); /* Adjust height to fit within the viewport */
+        }
+        .hidden {
+            display: none;
+        }
+        .new {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: space-between;
+        }
+        .button {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .button:hover {
+            transform: scale(1.1);
+        }
+        .button img {
+            margin-right: 8px;
+        }
+        .form-control {
+            width: 150px;
+            display: inline-block;
+            margin: 5px;
+            height: 30px; /* Reduced height */
+        }
+        .btn {
+            margin-left: 5px;
+            height: 30px; /* Reduced height */
+            font-size: 13px;
+            padding: 5px;
+            padding-left: 10px;
+            padding-right: 10px;
+        }
+        .btn.active {
+            background-color: #0056b3;
+            color: white;
+        }
+    </style>
+    <style>
+        #map {
+            width: 100%; /* Ensure the map takes full width */
+            height: calc(100vh - 100px); /* Adjust height to fit within the viewport */
+        }
+        .leaflet-control-layers { z-index: 1000; }
+        .draw-buttons { position: absolute; top: 10px; left: 10px; z-index: 999; }
+    </style>
+    
+</head>
+<body>
+    <div style="max-width: 100%; height: 100%;">
+        <nav class="navbar" style="background:rgba(204, 197, 139, 0.7); padding-bottom:15px; margin-bottom: 10px;">
+            <div class="container-fluid">
+                <div class="navbar-brand d-flex align-items-center" style="width:100%">
+                    <a href="/" style="background: repeating-radial-gradient(#ffffff00, #ffffff4a 100px);border-radius: 10px; color: #a89138; text-decoration: none;">
+                        <span style="font-size: 30px;font-weight: bold;display: block;border-radius: 10px;padding: 5px;box-shadow: 0 8px 6px rgba(0,0,0,0.4);">
+                        Home
+                        </span>
+                    </a>
+                    <div>
+                        <span style="background: palegoldenrod;display:block;font-size:14px;margin-left:10px;background: #d3cc8563;padding:5px;border-radius:8px;box-shadow: 0 4px 6px rgba(0,0,0,0.4);">
+                            <strong style="color:#212529">{{ Name }}</strong>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </nav>
+        <div style="display:flex; height:100%">  
+            <div id="latlng" class="box" style="margin-right:10px; margin-left:10px; border-radius: 10px;box-shadow: 0 8px 6px rgba(0,0,0,0.4); display: flex; flex-direction: row; gap: 10px; width:60vh; position: relative;">
+                <!-- Left Side Buttons - Stacked vertically with 90-degree rotation -->
+                <div style="width:40px;background-color:rgba(100, 84, 84, 0.87); border-radius: 10px; background: rgb(131 120 120 / 57%); box-shadow:0 8px 6px rgba(0,0,0,0.4); padding-right: 10px;">
+                    <div style="position: relative; display: flex; flex-direction: row; gap: 10px; transform: rotate(90deg); padding-bottom:10px">
+                        <button class="btn btn-primary" onclick="toggleSection('Coordinate')" style="margin-left:10px">Coordinate</button>
+                        <button class="btn btn-primary" onclick="toggleSection('GridR')" style="padding-left: 20px;padding-right: 20px;">GR</button>
+                        <button class="btn btn-primary" onclick="toggleSection('Place')" style="padding-left: 20px;padding-right: 20px;">Places</button>
+                    </div>
+                </div>
+                <div style="width: 100%">
+                    <!-- Content Area -->
+                    <div style="flex-grow: 1; display: flex; flex-direction: column;">
+                        <div id = "Coordinate" style="display: block;">
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                <input type="text" id="inputLat" placeholder="Enter Latitude" class="form-control">
+                                <input type="text" id="inputLong" placeholder="Enter Longitude" class="form-control">
+                            </div>
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                <button id="addMarker" class="btn btn-primary">Add Marker</button>
+                            </div>
+                        </div>
+                        <div id="GridR" style="display: none;">
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                <input type="text" id="inputGRE" placeholder="Enter GR X" class="form-control">
+                                <input type="text" id="inputGRN" placeholder="Enter GR Y" class="form-control">
+                            </div>
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;">
+                                <div style="width:45%; display:inline-block;">
+                                    <select id="grid-select" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                </div>
+                                <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                    <button id="addGR" class="btn btn-primary">Add GR</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="Place" style="display:none;">
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                <input type="text" id="latplc" placeholder="Place Latitude" class="form-control">
+                                <input type="text" id="lngplc" placeholder="Place Longitude" class="form-control">
+                            </div>
+                            <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;">
+                                <div style="width:45%; display:inline-block;">
+                                    <select id="P_Barrack" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                    <select id="P_Battalion" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                    <select id="P_District" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                    <select id="P_Local" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                    <select id="P_Vil" class="display:hidden">
+                                        <option value=""></option>
+                                    </select>
+                                </div>
+                                <div style="justify-content: space-between;display: flex;flex-wrap: nowrap;margin-right: 5px;padding-bottom: 5px;">
+                                    <button id="addPlace" class="btn btn-primary">Add Place</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="max-height: 50vh; overflow-y:auto;">
+                            <table id="marker-table" class="table table-hover" style="margin-left: 5px;margin-right: 5px;width: -webkit-fill-available;font-size: 12px;"></table>
+                        </div>
+                        <div>
+                            <button id="saveBtn" class="btn btn-success">Save</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="map"></div>
+        </div>
+    </div>
+    <script src="https://unpkg.com/esri-leaflet/dist/esri-leaflet.js"></script>
+    <script src="{% static 'script/leaflet.js' %}"></script>
+    <script src="{% static 'script/leaflet_draw.js' %}"></script>
+    <script src="{% static 'script/leaflet_style.js' %}"></script>
+    <script src="{% static 'script/turf.min.js' %}"></script>
+    <script src="{% static 'js/proj4.js' %}"></script>
+    <script src="{% static 'script/jquery.js' %}"></script>
+    <script src="{% static 'script/chosen.js' %}"></script>
+    <script>
+        let gridData = JSON.parse('{{ Grid|escapejs }}');
+        //let localData = JSON.parse('{{ Local|escapejs }}');
+        //let vilData = JSON.parse('{{ Village|escapejs }}');
+
+        function toggleSection(sectionId) {
+            const sections = ['Coordinate', 'GridR', 'Place'];
+            sections.forEach(id => {
+                const section = document.getElementById(id);
+                section.style.display = id === sectionId ? 'block' : 'none';
+            });
+        }
+    </script>
+    <script src="{% static 'js/LRP_Save.js' %}"></script>
+    <!--<script src="{% static 'js/LRP_Place.js' %}"></script>-->
+    <script src="{% static 'js/LRP_coordinate.js' %}"></script>
+    <script src="{% static 'js/Entry_LRP1.js' %}"></script>
+   
+</body>
+</html>

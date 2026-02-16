@@ -1,0 +1,48 @@
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  {{ form.as_p }}
+  {{ wardform.as_p }}
+  <button type="submit">Upload and Process</button>
+</form>
+
+<!-- Load jQuery (optional if you're not using it) -->
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+<!-- Inline script to populate District, VDC, Ward -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const wardData = JSON.parse('{{ ward_data_json|safe }}');
+
+    const districtSelect = document.getElementById('id_district');
+    const vdcSelect = document.getElementById('id_vdc_name');
+    const wardSelect = document.getElementById('id_ward_no');
+
+    const districts = [...new Set(wardData.map(w => w.district))].sort();
+    districtSelect.innerHTML = '<option value="">Select District</option>';
+    districts.forEach(d => {
+        districtSelect.innerHTML += `<option value="${d}">${d}</option>`;
+    });
+
+    districtSelect.addEventListener('change', function () {
+        const selectedDistrict = this.value;
+        const vdcs = [...new Set(wardData.filter(w => w.district === selectedDistrict).map(w => w.vdc_name))].sort();
+
+        vdcSelect.innerHTML = '<option value="">Select VDC</option>';
+        wardSelect.innerHTML = '<option value="">Select Ward</option>';
+        vdcs.forEach(v => {
+            vdcSelect.innerHTML += `<option value="${v}">${v}</option>`;
+        });
+    });
+
+    vdcSelect.addEventListener('change', function () {
+        const selectedDistrict = districtSelect.value;
+        const selectedVDC = this.value;
+        const wards = [...new Set(wardData.filter(w => w.district === selectedDistrict && w.vdc_name === selectedVDC).map(w => w.ward_no))];
+
+        wardSelect.innerHTML = '<option value="">Select Ward</option>';
+        wards.forEach(w => {
+            wardSelect.innerHTML += `<option value="${w}">${w}</option>`;
+        });
+    });
+});
+</script>

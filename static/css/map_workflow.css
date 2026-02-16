@@ -1,0 +1,73 @@
+#map {
+    width: 100%; /* Ensure the map takes full width */
+    height: calc(100vh - 100px); /* Adjust height to fit within the viewport */
+}
+.control-panel {
+  position: absolute;
+  bottom: 20px;
+  left: 10px;
+  z-index: 1000;
+  background: rgba(255,255,255,0.9);
+  padding: 8px;
+  border-radius: 6px;
+  font-family: sans-serif;
+  font-size: 13px;
+}
+.control-panel label { display: block; margin-top: 6px; }
+#left-panel {
+  background: linear-gradient(135deg, #f7f7e6 80%, #e0e0d1 100%);
+  box-shadow: 2px 0 12px #bbb;
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+#left-panel h4 {
+  color: #2d5c3a;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+#left-panel .btn {
+  background-color: #8bcc94;
+  color: #234d2a;
+  border: none;
+  border-radius: 5px;
+  margin-bottom: 6px;
+  margin-right: 4px;
+  transition: background 0.2s, color 0.2s;
+  box-shadow: 0 2px 6px rgba(139,204,148,0.08);
+}
+
+#left-panel .btn:hover,
+#left-panel .btn.active {
+  background-color: #2d5c3a;
+  color: #fff;
+}
+
+#left-panel input[type="file"],
+#left-panel input[type="number"] {
+  background: #f3f9f4;
+  border: 1px solid #b7d7c2;
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+
+#left-panel form {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+#left-panel label {
+  color: #234d2a;
+  font-weight: 500;
+}
+
+#left-panel button.btn-success {
+  background-color: #4caf50;
+  color: #fff;
+}
+
+#left-panel button.btn-success:hover {
+  background-color: #357a38;
+}

@@ -1,0 +1,119 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Map View</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <!-- Leaflet DistortableImage Plugin -->
+  <link rel="stylesheet" href="{% static './leaflet.distortableimage.css'%}" />
+  <link rel="stylesheet" href="{% static './vendor.css'%}" />
+  <script src="{% static './vendor.js'%}"></script>
+  <script src="{% static './leaflet.distortableimage.js'%}"></script>
+
+  <!-- GeoRaster for GeoTIFF -->
+  <script src="https://unpkg.com/georaster"></script>
+  <script src="https://unpkg.com/georaster-layer-for-leaflet/dist/georaster-layer-for-leaflet.min.js"></script>
+
+  <style>
+    #map { height: 100vh; }
+    .control-panel {
+      position: absolute;
+      bottom: 20px;
+      left: 10px;
+      z-index: 1000;
+      background: rgba(255,255,255,0.9);
+      padding: 8px;
+      border-radius: 6px;
+      font-family: sans-serif;
+      font-size: 13px;
+    }
+    .control-panel label { display: block; margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="control-panel">
+  <label><input type="checkbox" id="editToggle"> Enable editing</label>
+  <button id="completeButton">Complete</button>
+</div>
+
+<script>
+  const map = L.map('map').setView([28.5, 84], 9);
+  const tifUrl = "{{ tif_url }}";
+  const pngUrl = "{{ png_url|default:'' }}";
+
+  // Base maps
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  const satellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    subdomains: ['mt0','mt1','mt2','mt3'], maxZoom: 19
+  });
+  const baseLayers = { "OpenStreetMap": osm, "Satellite": satellite };
+  L.control.layers(baseLayers).addTo(map);
+
+  // Add Distortable Image
+  if (pngUrl) {
+    const top = parseFloat("{{ top_left.1|default:'0.0' }}");
+    const Left = parseFloat("{{ top_left.0|default:'0.0' }}");
+    const bottom = parseFloat("{{ bottom_left.1|default:'0.0' }}");
+    const Right = parseFloat("{{ top_right.0|default:'0.0' }}");
+    try {
+      const img = L.distortableImageOverlay(pngUrl, {
+        corners: [
+          L.latLng(top, Left),
+          L.latLng(top, Right),
+          L.latLng(bottom, Left),
+          L.latLng(bottom, Right)
+        ],
+        suppressToolbar: false,
+        actions: [L.DragAction , L.RotateAction,L.OpacityAction, L.LockAction],
+        editable: false,
+      }).addTo(map);
+
+      if (img) {
+        const editToggle = document.getElementById('editToggle');
+        editToggle.addEventListener('change', () => {
+          if (editToggle.checked) {
+            img.editing.enable();
+          } else {
+            img.editing.disable();
+          }
+        });
+
+        const completeButton = document.getElementById('completeButton');
+        completeButton.addEventListener('click', () => {
+          const corners = img.getCorners(); // Get the transformed corners
+          const rotation = img.getAngle(); // Get the rotation angle
+            // Extract the TIFF file name from tifUrl
+          const tifName = tifUrl ? tifUrl.split('/').pop() : '';
+          console.log('Transformed Corners:', corners);
+          console.log('Rotation Angle:', rotation);
+
+          // Example: Send data to the server via AJAX
+          fetch('/digitizer/save-transformed-image/', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ corners, rotation, tifName}),
+          })
+          .then(response => response.json())
+          .then(data => console.log('Server Response:', data))
+          .catch(error => console.error('Error saving transformed image:', error));
+        });
+      } else {
+        console.error("Failed to create Distortable Image Overlay.");
+      }
+    } catch (error) {
+      console.error("Error adding Distortable Image Overlay:", error);
+    }
+  }
+</script>
+
+</body>
+</html>
